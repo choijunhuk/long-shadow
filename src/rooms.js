@@ -14,27 +14,42 @@ const LAYOUTS = [
   { lamps: [["pole", 0, -3, 1], ["stone", -5.4, 2, 0], ["stone", 5.4, 2, 0]], pillars: [[-2.6, 0, .5], [2.6, 0, .5]] },
 ];
 const THRONE = { lamps: [["stone", -5.8, 0, 1], ["stone", 5.8, 0, 1]], pillars: [[-3, -2.4, .55], [3, -2.4, .55], [-3, 2.4, .55], [3, 2.4, .55]] };
-export const themeOf = (depth) => depth >= ROOMS ? "terrace" : depth >= 7 ? "snow" : depth >= 5 ? "hall" : depth >= 3 ? "bamboo" : "court";
+/** 방마다 고를 수 있는 풍경. 여럿이면 판마다 다르다 */
+const SCENES = [[], ["court"], ["rain", "bamboo"], ["bamboo", "rain"], ["pond"], ["hall"], ["snow", "rain", "bamboo"], ["snow", "pond"], ["hall", "pond", "court"], ["terrace"]];
+export const themeOf = (depth, rnd, last) => { const l = SCENES[depth].filter((q) => q !== last); return l[Math.floor(rnd() * l.length)]; };
 
 /** 처음 만나는 방에서는 그 적이 꼭 나온다 */
-const DEBUT = { 1: "husk", 2: "snuffer", 3: "bearer", 4: "nailer", 5: "lurker", 6: "totem" };
-const COST = { husk: 1, snuffer: 1.4, bearer: 2, nailer: 1.8, lurker: 1.6, totem: 3.2 };
+const DEBUT = { 1: "husk", 2: "snuffer", 3: "bearer", 4: "nailer", 5: "lurker", 6: "totem", 7: "mirror" };
+const COST = { husk: 1, snuffer: 1.4, bearer: 2, nailer: 1.8, lurker: 1.6, totem: 3.2, mirror: 3 };
 export const isElite = (depth) => depth === 4 || depth === 8;
 
-export function plan(depth, level, rnd) {
+/** 방의 성질. 다음 방으로 가는 문 두 개에 하나씩 걸린다. gift는 그 방을 비웠을 때 더 받는 것 */
+export const TRAITS = {
+  calm: { name: "고요한 방", what: "별다른 일이 없습니다", gift: null },
+  sway: { name: "흔들리는 등", what: "등이 흔들려 그림자도 저절로 흔들립니다", gift: "four" },
+  wind: { name: "바람 드는 방", what: "이따금 바람이 불 하나를 끕니다", gift: "sip" },
+  crowd: { name: "북적이는 방", what: "적이 많은 대신 약합니다", gift: "four" },
+  moth: { name: "나방 떼", what: "나방이 불에 모여 빛을 갉아먹습니다", gift: "sip" },
+  dim: { name: "캄캄한 방", what: "불이 모두 꺼져 있습니다", gift: "pair" },
+};
+export const GIFT = { four: "손질 넷 중에서 고릅니다", sip: "체력을 하나 더 회복합니다", pair: "짝이 되는 손질이 잘 나옵니다" };
+/** 문이 갈라지는 방: 셋째, 다섯째, 여섯째, 일곱째 앞 */
+export const forks = (depth) => [3, 5, 6, 7].includes(depth);
+
+export function plan(depth, level, rnd, trait = "calm") {
   if (depth >= ROOMS) return { ...THRONE, waves: [["boss"]] };
   // 앞의 네 방은 배우기 좋은 차례로, 뒤의 네 방은 섞어서 나온다
   const layout = LAYOUTS[depth <= 4 ? depth - 1 : 4 + Math.floor(rnd() * 4)], pool = Object.entries(DEBUT).filter(([d]) => d <= depth).map(([, t]) => t);
-  const waves = [], n = depth === 1 ? 2 : depth <= 4 ? 3 : 4; let bearers = 0;
+  const waves = [], n = depth === 1 ? 2 : depth <= 4 ? 3 : 4;
   for (let w = 0; w < n; w++) {
-    let left = .8 + depth * 1.5 + (level - 1) * .5 + w * .55; const list = [];
+    let left = (.8 + depth * 1.24 + (level - 1) * .5 + w * .55 + (depth > 6 ? .7 : 0)) * (trait === "crowd" ? 1.4 : 1); const list = [];
     if (w === (depth === 1 ? 0 : 1) && DEBUT[depth]) { list.push(DEBUT[depth]); left -= COST[DEBUT[depth]]; }
     if (w === n - 1 && isElite(depth)) { list.push(depth === 4 ? "BIGhusk" : "BIGtotem"); left -= 3; }
-    while (left > .6 && list.length < 8) {
-      const can = pool.filter((t) => COST[t] <= left + .5 && !(t === "bearer" && list.includes("bearer")) && !(t === "totem" && list.filter((q) => q.endsWith("totem")).length > 0)); if (!can.length) break;
-      const t = rnd() < .42 ? "husk" : can[Math.floor(rnd() * can.length)]; if (!can.includes(t)) break; list.push(t); left -= COST[t]; if (t === "bearer") bearers++;
+    while (left > .6 && list.length < (trait === "crowd" ? 11 : 8)) {
+      const can = pool.filter((t) => COST[t] <= left + .5 && !((t === "bearer" || t === "mirror") && list.includes(t)) && !(t === "totem" && list.filter((q) => q.endsWith("totem")).length > 0)); if (!can.length) break;
+      const t = rnd() < .42 ? "husk" : can[Math.floor(rnd() * can.length)]; if (!can.includes(t)) break; list.push(t); left -= COST[t];
     }
-    waves.push(list);
+    if (trait === "moth" || depth > 4 && rnd() < .12) for (let i = 0; i < (trait === "moth" ? 3 : 2); i++) list.push("moth"); waves.push(list);
   }
-  return { lamps: layout.lamps.map((l) => [...l]), pillars: layout.pillars, waves };
+  return { lamps: layout.lamps.map(([type, x, y, lit]) => [trait === "sway" ? "pole" : type, x, y, trait === "dim" ? 0 : lit]), pillars: layout.pillars, waves };
 }

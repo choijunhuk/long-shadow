@@ -10,7 +10,10 @@ export const FOES = {
   nailer: { name: "못쟁이", what: "내 그림자에 못을 박아 묶습니다", hp: 44, r: .32, v: 1.9, light: 1, score: 20, body: [[0, .34], [.85, .3], [.95, .12], [1.05, .26], [1.3, .22], [1.75, .02]] },
   lurker: { name: "어둑이", what: "어둠 속에서는 보이지 않고 빠릅니다", hp: 46, r: .36, v: 3.3, light: 1.2, score: 20, body: [[0, .4], [.35, .44], [.62, .26], [.78, .06]] },
   totem: { name: "장승", what: "제 그림자로 내려칩니다", hp: 135, r: .48, v: 1.0, light: .15, score: 40, body: [[0, .4], [1.25, .4], [1.3, .52], [1.9, .48], [1.98, .6], [2.08, .34]] },
-  boss: { name: "밤지기", what: "머리가 불입니다. 제 불로는 저를 벨 수 없습니다", hp: 3400, r: .85, v: 1.35, light: .03, score: 500, body: [[0, .95], [1.1, .78], [1.9, .72], [2.1, .4], [2.5, .3]] },
+  mirror: { name: "거울잡이", what: "그림자 하나는 되비칩니다. 둘을 겹치거나, 세 번 쳐서 거울을 깨세요", hp: 48, r: .36, v: 1.4, light: .5, score: 30, body: [[0, .34], [.6, .28], [1.05, .24], [1.2, .12], [1.3, .24], [1.55, .2], [1.66, .05]] },
+  moth: { name: "나방", what: "불에 모여 빛을 갉아먹습니다", hp: 9, r: .24, v: 2.5, light: 1.6, score: 4, body: [[0, .02], [.55, .1], [.7, .3], [.78, .3], [.95, .06]] },
+  dummy: { name: "허수아비", what: "가만히 서 있습니다", hp: 60, r: .34, v: 0, light: 0, score: 0, body: [[0, .1], [.5, .3], [.95, .24], [1.05, .12], [1.12, .24], [1.42, .22], [1.6, .05]] },
+  boss: { name: "밤지기", what: "머리가 불입니다. 제 불로는 저를 벨 수 없습니다", hp: 3800, r: .85, v: 1.35, light: .03, score: 500, body: [[0, .95], [1.1, .78], [1.9, .72], [2.1, .4], [2.5, .3]] },
 };
 
 /** 붙어서 치는 적은 한꺼번에 둘까지만 덤빈다(높은 단계에서는 셋) */
@@ -23,12 +26,16 @@ const lunge = (s, f, len, w, t) => { const d = dist(s.p, f) || 1; wind(s, f, { k
 function walk(s, f, x, y, v, dt) {
   let dx = x - f.x, dy = y - f.y; const d = Math.hypot(dx, dy); if (d < .05) return; dx /= d; dy /= d;
   for (const o of [...s.pillars, ...s.lamps]) { const ox = o.x - f.x, oy = o.y - f.y, q = Math.hypot(ox, oy), m = o.r + f.r + .5; if (q < m && q > .01 && ox * dx + oy * dy > 0 && q < d) { const c = Math.sign(dx * oy - dy * ox) || 1; dx += oy / q * c * 1.3; dy += -ox / q * c * 1.3; const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n; } }
+  /* 기둥과 등 사이에 끼면 잠시 옆으로 돌아 나간다 */
+  const m = f.mark ??= { x: f.x, y: f.y, t: 0, side: 0, go: 0 }; m.t += dt; if (m.t >= 1) { if (d > .8 && Math.hypot(f.x - m.x, f.y - m.y) < v * .2) { m.side = m.side === 1 ? -1 : 1; m.go = 1.1; } m.x = f.x; m.y = f.y; m.t = 0; }
+  if (m.go > 0) { m.go -= dt; [dx, dy] = [dx * .2 - dy * m.side, dy * .2 + dx * m.side]; }
   f.x += dx * v * dt; f.y += dy * v * dt; f.walk = v; f.face = Math.atan2(dy, dx);
 }
 
 export function think(s, f, dt, say, ls) {
   const p = s.p, D = FOES[f.type]; f.walk = 0;
   if (f.state === "born") { if ((f.t -= dt) <= 0) { f.state = "move"; if (f.type === "bearer") f.lamp = { id: "b" + f.id, type: "held", x: f.x, y: f.y, z: 2.15 * (f.big ? 1.3 : 1), R: 6.6, power: .8 }; if (f.type === "boss") f.lamp = { id: "b" + f.id, type: "head", x: f.x, y: f.y, z: 3.5, R: 12, power: .8 }; } return; }
+  if (f.type === "dummy") return;
   if (f.stun > 0) { f.stun -= dt; return; }
   const v = D.v * (1 + (s.level - 1) * .04) * (f.big ? .9 : 1), d = dist(f, p); f.wait -= dt;
   if (f.atk) {
@@ -37,6 +44,16 @@ export function think(s, f, dt, say, ls) {
   }
   if (f.type === "boss") return boss(s, f, dt, say, ls, v, d);
   if (f.type === "husk") { if (d < 1.9 && f.wait <= 0 && turn(s)) lunge(s, f, f.big ? 3.4 : 2.5, f.big ? .6 : .42, .68); else { const [x, y] = f.wait > .2 || !turn(s) ? around(s, f, 2.1) : [p.x, p.y]; walk(s, f, x, y, d < 1.2 ? v * .4 : v, dt); f.face = Math.atan2(p.y - f.y, p.x - f.x); } }
+  if (f.type === "moth") { // 불 둘레를 돌다가, 불이 없으면 나에게 온다
+    f.age = (f.age ?? 0) + dt; const l = f.age > 12 ? null : s.lamps.filter((q) => q.lit).sort((a, b) => dist(a, f) - dist(b, f))[0], o = l ?? p, a = Math.atan2(f.y - o.y, f.x - o.x) + .5 * f.spin, r = l ? 1.75 + (f.id % 3) * .3 : 1.2; // 등을 등지고 서면 벨 수 있을 만큼 떨어져 돈다. 오래 두면 나에게 덤빈다
+    walk(s, f, o.x + Math.cos(a) * r, o.y + Math.sin(a) * r, v, dt);
+    if (d < 1.8 && f.wait <= 0 && !l) { f.wait = 2.6; lunge(s, f, 1.8, .26, .66); } return;
+  }
+  if (f.type === "mirror") {
+    if (f.broke) { if (d < 1.5 && f.wait <= 0 && turn(s)) lunge(s, f, 1.8, .3, .66); else walk(s, f, p.x, p.y, v, dt); f.face = Math.atan2(p.y - f.y, p.x - f.x); return; }
+    if (!f.broke && f.wait <= 0 && d < 7 && turn(s)) { f.wait = 9; const n = dist(p, f) || 1; return wind(s, f, { kind: "line", beam: true, x: f.x, y: f.y, dx: (p.x - f.x) / n, dy: (p.y - f.y) / n, len: 8, w: .34, t: 1.2, rest: 4.4 }); }
+    const a = Math.atan2(f.y - p.y, f.x - p.x) + f.spin * .35; walk(s, f, p.x + Math.cos(a) * 3.4, p.y + Math.sin(a) * 3.4, v, dt); f.face = Math.atan2(p.y - f.y, p.x - f.x); return;
+  }
   if (f.type === "lurker") {
     const lit = ls.reduce((n, L) => n + (blocked(L, f.x, f.y, s.pillars) ? 0 : glow(L, f.x, f.y)), 0); f.lit = lit; f.seen += ((lit > .1 ? 1 : 0) - f.seen) * Math.min(1, dt * 5);
     if (d < 2.2 && f.wait <= 0 && turn(s)) lunge(s, f, 2.7, .42, .64); else walk(s, f, p.x + Math.cos(f.id) * (d > 3 ? 1.6 : 0), p.y + Math.sin(f.id) * (d > 3 ? 1.6 : 0), lit > .22 ? v * .45 : v, dt);
@@ -49,7 +66,7 @@ export function think(s, f, dt, say, ls) {
   if (f.type === "bearer" || f.type === "nailer") {
     const want = f.type === "bearer" ? 3.7 : 5, a = Math.atan2(f.y - p.y, f.x - p.x) + f.spin * .5; let x = p.x + Math.cos(a) * want, y = p.y + Math.sin(a) * want; if (Math.abs(x) > HX - .6 || Math.abs(y) > HY - .6) { f.turn = (f.turn ?? 0) - dt; if (f.turn < 0) { f.spin *= -1; f.turn = 1.4; } x = Math.max(-HX + .6, Math.min(HX - .6, x)); y = Math.max(-HY + .6, Math.min(HY - .6, y)); }
     walk(s, f, x, y, v, dt); f.face = Math.atan2(p.y - f.y, p.x - f.x); if (f.wait > 0) return;
-    if (f.type === "bearer") { s.shots.push({ kind: "circle", what: "ember", x: p.x + p.vx * .35, y: p.y + p.vy * .35, r: .95, t: 1.3, T: 1.3, fx: f.x, fy: f.y, by: "bearer" }); f.wait = s.depth === 3 ? 4.6 : 3.8; f.cast = .4; say("throw", { x: f.x, y: f.y }); }
+    if (f.type === "bearer") { s.shots.push({ kind: "circle", what: "ember", x: p.x + p.vx * .35, y: p.y + p.vy * .35, r: .95, t: 1.3, T: 1.3, fx: f.x, fy: f.y, by: "bearer" }); f.wait = s.depth === 3 ? 5.4 : 3.8; f.cast = .4; say("throw", { x: f.x, y: f.y }); }
     else { const q = shades(s.body, p.x, p.y, ls, s.pillars).sort((a, b) => b.dense - a.dense)[0]; if (!q) { f.wait = .5; return; } const e = q.discs[Math.min(5, q.discs.length - 1)], m = .55; s.shots.push({ kind: "nail", x: p.x + (e[0] - p.x) * m, y: p.y + (e[1] - p.y) * m, r: .4, t: .85, T: .85, fx: f.x, fy: f.y, by: "nailer" }); f.wait = 3.3; f.cast = .4; say("throw", { x: f.x, y: f.y }); }
   }
   if (f.type === "totem") {
@@ -89,10 +106,10 @@ export function hits(s, a, x, y, ls) {
 export const dangers = (s) => [...s.foes.filter((f) => f.atk).map((f) => ({ ...f.atk, foe: f })), ...s.shots];
 
 export function strike(s, a, say, ls) {
-  const f = a.foe, p = s.p; say("strike", { kind: a.kind, what: a.what, x: a.x ?? f?.x, y: a.y ?? f?.y, r: a.r, dx: a.dx, dy: a.dy, len: a.len, id: f?.id });
+  const f = a.foe, p = s.p; say("strike", { kind: a.kind, what: a.what, x: a.x ?? f?.x, y: a.y ?? f?.y, r: a.r, dx: a.dx, dy: a.dy, len: a.len, beam: a.beam, id: f?.id });
   if (a.kind === "snuff") { const l = s.lamps.find((q) => q.id === a.lamp); if (l?.lit) { l.lit = false; say("dark", { x: l.x, y: l.y, id: l.id, foe: true }); } return; }
   if (a.kind === "breath") { for (const l of s.lamps) if (l.lit) { l.lit = false; say("dark", { x: l.x, y: l.y, id: l.id, foe: true }); } return; }
   if (a.kind === "nail" && !hits(s, a, p.x, p.y, ls)) { if (shades(s.body, p.x, p.y, ls, s.pillars).some((q) => covers(q, a.x, a.y, .05, s.pillars)) && p.safe <= 0) { p.pin = 2.4; p.nail = { x: a.x, y: a.y }; say("pin", { x: a.x, y: a.y }); } return; }
   if (hits(s, a, p.x, p.y, ls)) wounded(s, f?.type ?? a.by, say);
-  if (a.kind === "line" && f) { f.x += a.dx * a.len * .85; f.y += a.dy * a.len * .85; slide(s, f, f.r); f.leap = .2; }
+  if (a.kind === "line" && f && !a.beam) { f.x += a.dx * a.len * .85; f.y += a.dy * a.len * .85; slide(s, f, f.r); f.leap = .2; }
 }
