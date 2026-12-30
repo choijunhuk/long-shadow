@@ -1,6 +1,6 @@
 // 긴 그림자: 규칙만 담은 파일. 화면도 소리도 모른다.
 // 나는 직접 때리지 못한다. 불이 바닥에 드리운 내 그림자가 잠깐 진짜가 되어, 덮은 것을 모두 벤다.
-import { shades, covers, glow, blocked, depthOf } from "./shade.js";
+import { shades, covers, glow, blocked, depthOf, cast, REACH } from "./shade.js";
 import { HATS, RELICS, bodyOf } from "./relics.js";
 import { HX, HY, ROOMS, LEVELS, LAMPS, TRAITS, plan, isElite, forks, themeOf } from "./rooms.js";
 import { FOES, think, strike } from "./foes.js";
@@ -10,7 +10,7 @@ export function random(seed) { // 같은 씨앗이면 같은 판
   let a = seed >>> 0;
   return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-export const POWER = 40, SPEED = 4.7, DASH = { t: .17, v: 15.5, safe: .27, wait: .85 }, CUT = { wind: .06, live: .15, wait: .46 }, PARRY = .36, LAMP_REACH = 1.45, FLINT = { z: 2.9, R: 5, power: .8, far: 1.25, live: 3, wait: 9 };
+export const POWER = 40, SPEED = 4.7, DASH = { t: .17, v: 15.5, safe: .27, wait: .85 }, CUT = { wind: .06, live: .15, wait: .46 }, PARRY = .36, LAMP_REACH = 1.45, ROLL = { v: 9, drag: 8, curl: 2.1, live: 1.05, power: .7, help: 12 * Math.PI / 180 }, FLINT = { z: 2.9, R: 5, power: .8, far: 1.25, live: 3, wait: 9 };
 export const has = (s, r) => s.relics.includes(r);
 /** 베어야 할 자리. 그슨대는 몸이 아니라 바닥의 그림자다 */
 export const mark = (f) => f.core ?? f;
@@ -53,6 +53,18 @@ export function wound(s, f, all, list = all) {
   let k = POWER * near * many; if (has(s, "dark")) k *= 1.25; if (list.length > 1 && has(s, "twice")) k *= 1.6; if (s.p.fresh > 0 && has(s, "slide")) k *= 1.9; if (s.p.back > 0) k *= 2; if (has(s, "breath") && s.p.calm) k *= 1.8; if (has(s, "soak")) k *= 1 + f.ink * .1;
   return { n: sum * k, tip };
 }
+/** 왜 안 베였는가. body 몸만 덮음, wall 기둥에 막힘, dim 빛이 닿지 않음, near 조금 모자람 */
+export function why(s, f, ls = lights(s)) {
+  const p = s.p, o = mark(f); let near = null; if (f.state === "born") return null;
+  if (f.type === "gloom") return f.core && mine(s, ls).some((q) => covers(q, f.x, f.y, .5, s.pillars)) ? { k: "body", x: o.x, y: o.y, fx: f.x, fy: f.y } : null;
+  for (const l of ls) {
+    const d = depthOf(cast(s.body, p.x, p.y, l), o.x, o.y) - f.r; if (d > .55) continue; const bar = s.pillars.find((q) => blocked(l, o.x, o.y, [q]) || blocked(l, p.x, p.y, [q]));
+    if (d <= 0 && bar) return { k: "wall", x: o.x, y: o.y, fx: bar.x, fy: bar.y, r: bar.r, lx: l.x, ly: l.y }; if (d <= 0 && (dist(l, o) > l.R * REACH || glow(l, p.x, p.y) < .015)) near ??= { k: "dim", x: o.x, y: o.y, fx: l.x, fy: l.y }; else if (d > 0 && !bar) near ??= { k: "near", x: o.x, y: o.y, gap: d };
+  }
+  return near;
+}
+/** 벤 뒤에 설명할 것. 많아야 둘이고, 벤 것이 있으면 막힌 까닭만 말한다 */
+const missed = (s, got, ls) => s.foes.filter((f) => f.hp > 0 && !got.has(f.id)).map((f) => ({ id: f.id, ...why(s, f, ls) })).filter((m) => m.k && (!got.size || m.k === "wall" || m.k === "body")).sort((a, b) => dist(a, s.p) - dist(b, s.p)).slice(0, 2);
 export const touching = (s, f, all) => f.type === "gloom" && !f.core ? [] : all.filter((q) => covers(q, mark(f).x, mark(f).y, f.r, s.pillars));
 
 // ---------- 한 순간 ----------
@@ -84,16 +96,21 @@ export function tick(s, inp, dt) {
 
   // 2. 불
   s.flintWait = Math.max(0, s.flintWait - dt * (has(s, "tinder") ? 2.25 : 1)); if (s.flint && (s.flint.t -= dt) <= 0) s.flint = null;
-  if (p.buf.lamp > 0) { const l = nearLamp(s); if (!l && s.flintWait <= 0 && !s.lamps.some((q) => dist(q, p) - q.r < LAMP_REACH + .8)) strikeFlint(s, say); if (l) { p.buf.lamp = 0; if (touch(s, l) === "차기") push(s, l, say); else flip(s, l, say); } }
+  if (p.buf.lamp > 0) { const l = nearLamp(s); if (!l && s.flintWait <= 0 && !s.lamps.some((q) => dist(q, p) - q.r < LAMP_REACH + .8)) strikeFlint(s, say); if (l) { p.buf.lamp = 0; if (touch(s, l) !== "차기") flip(s, l, say); else if (!p.sweep) push(s, l, say); /* 구르는 동안에는 다시 차지 못한다 */ } }
+  if (s.bump && n > .1) { const l = s.lamps.find((q) => q.type === "low" && q.lit && dist(q, p) < p.r + q.r + .16); if (l) { s.bump = false; push(s, l, say, 1.4); } } // 첫 등은 몸이 닿기만 해도 구른다
   for (const l of s.lamps) if (l.fresh > 0) l.fresh -= dt;
   if (s.trait === "wind" && s.foes.length && (s.gust -= dt) <= 0) { const lit = s.lamps.filter((l) => l.lit); s.gust = 8.5; if (lit.length) { const l = lit[Math.floor(s.rnd() * lit.length)]; l.lit = false; say("gust"); say("dark", { x: l.x, y: l.y, id: l.id, foe: true }); } }
   for (const l of s.lamps) if (l.vx || l.vy) {
-    l.x += l.vx * dt; l.y += l.vy * dt; const v = Math.hypot(l.vx, l.vy), k = Math.max(0, v - 9 * dt) / v; l.vx *= k; l.vy *= k; const bx = l.x, by = l.y; slide(s, l, l.r); if (Math.abs(bx - l.x) + Math.abs(by - l.y) > .001) { l.vx *= -.3; l.vy *= -.3; }
+    l.x += l.vx * dt; l.y += l.vy * dt; const v = Math.hypot(l.vx, l.vy), k = Math.max(0, v - ROLL.drag * dt) / v, w = (l.curl ?? 0) * dt, c = Math.cos(w), z = Math.sin(w); [l.vx, l.vy] = [(l.vx * c - l.vy * z) * k, (l.vx * z + l.vy * c) * k]; const bx = l.x, by = l.y; slide(s, l, l.r); if (Math.abs(bx - l.x) + Math.abs(by - l.y) > .001) { l.vx *= -.3; l.vy *= -.3; }
     if (has(s, "kick") && v > 2) for (const f of s.foes) if (f.state !== "born" && dist(f, l) < f.r + .45 && !l.hit.includes(f.id)) { l.hit.push(f.id); hurt(s, f, 52, say, { why: "kick" }); f.vx += l.vx * .8; f.vy += l.vy * .8; f.stun = Math.max(f.stun, .7); }
   }
 
   // 3. 베기
   const ls = lights(s);
+  if (p.sweep) { // 등이 구르는 동안에는 그 불이 만든 내 그림자가 진짜가 되어, 돌면서 스친 것을 한 번씩 벤다
+    const w = p.sweep, all = mine(s, ls).filter((q) => q.light.id === w.id); w.t -= dt; for (const f of [...s.foes]) { if (f.state === "born" || f.hp <= 0 || w.got.has(f.id) || !touching(s, f, all).length) continue; w.got.add(f.id); const x = wound(s, f, all), m = f.type === "mirror" && !f.broke ? .3 : 1; if (f.atk && f.type !== "boss" && f.type !== "gloom") { f.atk = null; f.state = "move"; } if (f.type !== "boss") f.stun = Math.max(f.stun, .5); hurt(s, f, x.n * ROLL.power * m, say, { why: "cut", sweep: true, tip: x.tip, n: 1 }); if (f.hp > 0 && has(s, "ink")) blot(s, f, 1, say); if (w.got.size === 3) say("sweep", { x: p.x, y: p.y }); }
+    if (w.t <= 0) p.sweep = null;
+  }
   if (p.buf.cut > 0 && p.rest <= 0 && !p.cut) { p.buf.cut = 0; p.cut = { t: 0, hit: {}, got: new Set(), dead: 0, bonus: p.back > 0 }; p.rest = CUT.wait * (has(s, "brush") ? .7 : 1); s.cuts++; if (p.pin > 0) { p.pin = 0; say("free"); } say("cut", { n: mine(s, ls).length }); }
   if (p.cut) {
     const c = p.cut, live = CUT.live * (has(s, "long") ? 2 : 1); c.t += dt; c.on = c.t >= CUT.wind && c.t < CUT.wind + live;
@@ -109,7 +126,7 @@ export function tick(s, inp, dt) {
       }
       if (c.dead >= 3 && has(s, "moon") && !s.sip && s.hp < s.max) { s.sip = true; s.hp++; say("heal"); }
     }
-    if (c.t >= CUT.wind + live) { if (c.again) p.rest = Math.min(p.rest, .06); if (c.bonus) p.back = 0; s.best = Math.max(s.best, c.dead); p.cut = null; for (const g of [...s.ghosts]) if (g.t <= 2.7) gone(s, g, say); }
+    if (c.t >= CUT.wind + live) { if (c.again) p.rest = Math.min(p.rest, .06); if (c.bonus) p.back = 0; s.best = Math.max(s.best, c.dead); for (const m of missed(s, c.got, ls)) say("miss", m); p.cut = null; for (const g of [...s.ghosts]) if (g.t <= 2.7) gone(s, g, say); }
   }
   if (has(s, "orbit") && (s.orbitT = (s.orbitT ?? 0) - dt) <= 0) { const fly = ls.find((l) => l.id === "fly"), f = s.foes.find((q) => q.state !== "born" && dist(q, fly) < q.r + .5); if (f) { s.orbitT = .6; blot(s, f, 1, say); } }
 
@@ -179,7 +196,17 @@ export function flip(s, l, say) {
   if (l.lit) { if (has(s, "blaze")) for (const f of lit) if (f.ink) burst(s, f, say); if (has(s, "spark")) for (const f of s.foes) if (f.state !== "born" && dist(f, l) < 2.8) { hurt(s, f, 24, say, { why: "spark" }); f.stun = Math.max(f.stun, .8); if (f.type !== "boss") f.atk = null; } }
   else if (has(s, "chill")) for (const f of lit) { f.stun = Math.max(f.stun, f.type === "boss" ? .5 : 1.5); if (f.type !== "boss") f.atk = null; say("chill", { id: f.id, x: f.x, y: f.y }); }
 }
-function push(s, l, say) { const d = dist(l, s.p) || 1; l.vx = (l.x - s.p.x) / d * 8; l.vy = (l.y - s.p.y) / d * 8; l.hit = []; say("kick", { x: l.x, y: l.y, id: l.id }); }
+/** 이 방향으로 차면 도는 그림자와 구르는 등이 몇을 스치는가 */
+export function rolled(s, l, a, curl) {
+  const o = { ...l, vx: Math.cos(a) * ROLL.v, vy: Math.sin(a) * ROLL.v }, got = new Set(), dt = .05, foes = s.foes.filter((f) => f.state !== "born"); let v = ROLL.v, t = 0;
+  while (v > .2 && t < ROLL.live) { a += curl * dt; v -= ROLL.drag * dt; t += dt; o.x += Math.cos(a) * v * dt; o.y += Math.sin(a) * v * dt; slide(s, o, l.r); if (blocked(o, s.p.x, s.p.y, s.pillars)) continue; const q = { light: o, discs: cast(s.body, s.p.x, s.p.y, o) }; for (const f of foes) if (!got.has(f) && covers(q, mark(f).x, mark(f).y, f.r, s.pillars)) got.add(f); } return got.size;
+}
+/** 찰 방향. 서서 차면 곧장, 걷다 차면 걷던 쪽으로 구르되 옆으로 80도까지만 틀고, 적을 더 많이 스치는 쪽으로 12도까지 거든다 */
+export function aim(s, l, help = ROLL.help) {
+  const p = s.p, wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)), out = Math.atan2(l.y - p.y, l.x - p.x), side = Math.hypot(p.vx, p.vy) < 1 ? 0 : Math.max(-1.4, Math.min(1.4, wrap(Math.atan2(p.fy, p.fx) - out))), base = out + side; let best = null; const steps = help > .5 ? 12 : 2, list = [0]; for (let i = 1; i <= steps; i++) list.push(i / steps, -i / steps);
+  for (const k of list) for (const c of [side < 0 ? -1 : 1, side < 0 ? 1 : -1]) { const a = base + k * help, n = rolled(s, l, a, c * ROLL.curl) - Math.abs(k) * .05; if (!best || n > best.n + .001) best = { a, curl: c * ROLL.curl, n }; } return best;
+}
+export function push(s, l, say, help) { const q = aim(s, l, help); l.vx = Math.cos(q.a) * ROLL.v; l.vy = Math.sin(q.a) * ROLL.v; l.curl = q.curl; l.hit = []; s.p.sweep = { id: l.id, t: ROLL.live, got: new Set() }; say("kick", { n: Math.ceil(q.n),  x: l.x, y: l.y, id: l.id }); }
 export function hurt(s, f, n, say, more = {}) {
   if (f.hp <= 0 || f.type === "gloom" && (more.why === "kick" || more.why === "spark")) return; const at = mark(f); n = Math.max(1, Math.round(n * (f.guard ?? 1))); f.hp -= n; f.flash = 1; say("hit", { id: f.id, x: at.x, y: at.y, amount: n, ...more }); if (f.hp > 0) return;
   s.kills++; s.score += FOES[f.type].score * (f.big ? 3 : 1); say("die", { id: f.id, x: at.x, y: at.y, type: f.type, big: f.big });

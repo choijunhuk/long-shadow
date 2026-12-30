@@ -8,14 +8,16 @@ const STONE = 0x8a8f98, DARK = 0x4a4d55, WOOD = 0x6a3a22, RED = 0x8c2a1e, TILE =
 const rng = (a) => () => (a = (a * 16807) % 2147483647) / 2147483647;
 
 /** 색감. sky는 달빛의 세기와 색, fog는 안개, lamp는 불빛 색 */
+const rollA = new THREE.Vector3(), rollP = new THREE.Vector3();
+/** lit 바닥이 받는 불빛, fill 인물에 더하는 밝기, bloom 빛 번짐 */
 export const LOOK = {
-  rain: { sky: 0x22304a, fog: [.05, .07, .11], fogK: .9, lamp: 0xffa552, moon: 0x8fa8d8, moonP: .7, cool: [.93, .99, 1.08], hot: [1.06, 1, .9], back: 0x060a15, wet: 1.5, shine: 1, rain: 1 },
-  pond: { sky: 0x1c3a4c, fog: [.045, .09, .12], fogK: 1.05, lamp: 0xffb060, moon: 0xa4d8f0, moonP: 1, cool: [.9, 1.02, 1.08], hot: [1.07, 1.01, .88], back: 0x050e17, wet: 1.4, shine: 1, rain: 0 },
-  court: { sky: 0x24344f, fog: [.05, .075, .13], fogK: 1.25, lamp: 0xffac5e, moon: 0x9dbcff, moonP: 1.0, cool: [.92, .98, 1.1], hot: [1.06, 1, .9], back: 0x070d1c, wet: 1, shine: .55 },
-  bamboo: { sky: 0x203c40, fog: [.04, .095, .105], fogK: 1.15, lamp: 0xffb255, moon: 0x9fe0d8, moonP: .9, cool: [.9, 1.03, 1.04], hot: [1.06, 1.02, .88], back: 0x050f12, wet: .9, shine: .5 },
-  hall: { sky: 0x2b2e4a, fog: [.05, .055, .12], fogK: .7, lamp: 0xffb272, moon: 0xa9b4ff, moonP: .8, cool: [.96, .95, 1.1], hot: [1.08, .99, .88], back: 0x07070f, wet: .8, shine: .5 },
-  snow: { sky: 0x32435f, fog: [.075, .105, .18], fogK: .6, lamp: 0xffb06a, moon: 0xc4d8ff, moonP: 1.1, cool: [.92, .99, 1.1], hot: [1.07, 1, .9], back: 0x0a1222, wet: .7, shine: 0 },
-  terrace: { sky: 0x32294f, fog: [.08, .06, .16], fogK: 1.2, lamp: 0xffa347, moon: 0xc0aaff, moonP: .95, cool: [.97, .94, 1.12], hot: [1.08, 1, .88], back: 0x0b0718, wet: 1, shine: .4 },
+  rain: { lit: .56, fill: .13, bloom: .3, sky: 0x22304a, fog: [.05, .07, .11], fogK: .9, lamp: 0xffa552, moon: 0x8fa8d8, moonP: .7, cool: [.93, .99, 1.08], hot: [1.06, 1, .9], back: 0x060a15, wet: 1.5, shine: 1, rain: 1 },
+  pond: { lit: .8, fill: .07, bloom: .38, sky: 0x1c3a4c, fog: [.045, .09, .12], fogK: 1.05, lamp: 0xffb060, moon: 0xa4d8f0, moonP: 1, cool: [.9, 1.02, 1.08], hot: [1.07, 1.01, .88], back: 0x050e17, wet: 1.4, shine: 1, rain: 0 },
+  court: { lit: .84, fill: .06, bloom: .42, sky: 0x24344f, fog: [.05, .075, .13], fogK: 1.25, lamp: 0xffac5e, moon: 0x9dbcff, moonP: 1.0, cool: [.92, .98, 1.1], hot: [1.06, 1, .9], back: 0x070d1c, wet: 1, shine: .55 },
+  bamboo: { lit: .85, fill: .07, bloom: .42, sky: 0x203c40, fog: [.04, .095, .105], fogK: 1.15, lamp: 0xffb255, moon: 0x9fe0d8, moonP: .9, cool: [.9, 1.03, 1.04], hot: [1.06, 1.02, .88], back: 0x050f12, wet: .9, shine: .5 },
+  hall: { lit: .5, fill: .14, bloom: .28, sky: 0x2b2e4a, fog: [.05, .055, .12], fogK: .7, lamp: 0xffb272, moon: 0xa9b4ff, moonP: .8, cool: [.96, .95, 1.1], hot: [1.08, .99, .88], back: 0x07070f, wet: .8, shine: .5 },
+  snow: { lit: .66, fill: .05, bloom: .36, sky: 0x32435f, fog: [.075, .105, .18], fogK: .6, lamp: 0xffb06a, moon: 0xc4d8ff, moonP: 1.1, cool: [.92, .99, 1.1], hot: [1.07, 1, .9], back: 0x0a1222, wet: .7, shine: 0 },
+  terrace: { lit: .72, fill: .08, bloom: .4, sky: 0x32294f, fog: [.08, .06, .16], fogK: 1.2, lamp: 0xffa347, moon: 0xc0aaff, moonP: .95, cool: [.97, .94, 1.12], hot: [1.08, 1, .88], back: 0x0b0718, wet: 1, shine: .4 },
 };
 
 function roof(f, len, y, at, turn, wide = .62) { // 기와를 얹은 지붕: 양쪽으로 흐르는 골과 용마루
@@ -113,7 +115,7 @@ export function makeProps({ scene, uni }) {
     hold, build, rain, flames, flameM, dome, skyM, weather, get theme() { return theme; }, get look() { return LOOK[theme]; }, hemi, moonL, glowT, lampGeo,
     /** 규칙의 불마다 등 하나. 켜고 끄는 밝기는 부드럽게 따라간다 */
     lamps(list, dt, t, tint, sway = false, t0 = 0) {
-      for (const l of list) { let o = lampsOn.get(l.id); if (!o) { o = lampMesh(l.type); lampsOn.set(l.id, o); put(o); o.userData.on = l.lit ? 1 : 0; o.userData.spin = 0; } const u = o.userData; o.position.set(l.x, 0, l.y); const v = Math.hypot(l.vx, l.vy); if (sway) { o.rotation.set(Math.cos(t0 * 1.1 + l.id * 2) * .125, 0, -Math.sin(t0 * 1.7 + l.id) * .29); } else if (v > .1) { u.spin += v * dt * 1.4; o.rotation.set(Math.sin(u.spin * 3) * .16, u.spin, Math.cos(u.spin * 3) * .16); } else o.rotation.x = o.rotation.z = 0; u.set(u.on + ((l.lit ? 1 : 0) - u.on) * Math.min(1, dt * 14), tint); u.halo.material.color.multiplyScalar(1 + Math.sin(t * 9 + l.id) * .05 + (l.fresh > 0 ? .7 : 0)); }
+      for (const l of list) { let o = lampsOn.get(l.id); if (!o) { o = lampMesh(l.type); lampsOn.set(l.id, o); put(o); o.userData.on = l.lit ? 1 : 0; o.userData.spin = 0; } const u = o.userData; o.position.set(l.x, 0, l.y); const v = Math.hypot(l.vx, l.vy); if (sway) { o.rotation.set(Math.cos(t0 * 1.1 + l.id * 2) * .125, 0, -Math.sin(t0 * 1.7 + l.id) * .29); } else if (v > .1 || u.roll > .01) { if (v > .1) { u.ax = l.vy / v; u.az = -l.vx / v; } const goal = Math.round((u.roll ?? 0) / Math.PI / 2 + .3) * Math.PI * 2; u.roll = (u.roll ?? 0) + v * dt * 2.6; if (v < 1.4) u.roll += (goal - u.roll) * Math.min(1, dt * 9); if (v <= .1 && Math.abs(goal - u.roll) < .02) u.roll = 0; o.quaternion.setFromAxisAngle(rollA.set(u.ax ?? 1, 0, u.az ?? 0), u.roll); const h = .72; o.position.add(rollP.set(0, h, 0)).sub(rollP.set(0, h, 0).applyQuaternion(o.quaternion)); o.position.y += Math.abs(Math.sin(u.roll * 2)) * .1; } else o.rotation.x = o.rotation.z = 0; u.set(u.on + ((l.lit ? 1 : 0) - u.on) * Math.min(1, dt * 14), tint); u.halo.material.color.multiplyScalar(1 + Math.sin(t * 9 + l.id) * .05 + (l.fresh > 0 ? .7 : 0)); }
       for (const [id, o] of lampsOn) if (!list.some((l) => l.id === id)) { o.removeFromParent(); o.userData.core.dispose(); o.userData.halo.material.dispose(); built.splice(built.indexOf(o), 1); lampsOn.delete(id); }
     },
     bright: (id) => lampsOn.get(id)?.userData.on ?? 0,

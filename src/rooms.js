@@ -37,7 +37,7 @@ export const GIFT = { four: "손질 넷 중에서 고릅니다", sip: "체력을
 export const forks = (depth) => [3, 5, 6, 7].includes(depth);
 
 /** 한 물결의 무게. 물결을 늘린 만큼 하나하나는 가볍다 */
-const LOAD = .88;
+const LOAD = 1;
 export function plan(depth, level, rnd, trait = "calm") {
   if (depth >= ROOMS) return { ...THRONE, waves: [["boss"]] };
   // 앞의 네 방은 배우기 좋은 차례로, 뒤의 네 방은 섞어서 나온다
