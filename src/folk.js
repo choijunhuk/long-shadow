@@ -2,7 +2,7 @@
 import { THREE } from "./stage.js";
 import { forge, box, tube, ball, lathe, lit } from "./forge.js";
 
-const RIM = { dummy: 0xffe0a0, mirror: 0xd8e6ff, moth: 0xffe6a0, me: 0x9fd8ff, husk: 0xcfd6ea, snuffer: 0x6ff0d0, bearer: 0xff7a5a, nailer: 0x7c96ff, lurker: 0xa87cff, totem: 0xd8a878, boss: 0xffa84a }, HOT = 0xff2a3c;
+const RIM = { dummy: 0xffe0a0, mirror: 0xd8e6ff, gloom: 0x9f8cff, moth: 0xffe6a0, me: 0x9fd8ff, husk: 0xcfd6ea, snuffer: 0x6ff0d0, bearer: 0xff7a5a, nailer: 0x7c96ff, lurker: 0xa87cff, totem: 0xd8a878, boss: 0xffa84a }, HOT = 0xff2a3c;
 const eye = (r = .035) => ball(r, 8, 6), cone = (r, h, n = 8) => new THREE.ConeGeometry(r, h, n);
 const strands = (f, n, r, y, len, color, w = .05) => { for (let i = 0; i < n; i++) { const a = i / n * 6.283 + (i % 3) * .1; f.put(cone(w, len * (.8 + (i * 7 % 5) * .1), 5), color, [Math.cos(a) * r, y - len * .4, Math.sin(a) * r], [Math.PI + Math.sin(a) * -.18, 0, Math.cos(a) * -.18]); } };
 
@@ -47,6 +47,11 @@ function shape(type, body) {
     f.put(lathe([[0, .34], [.6, .28], [1.05, .22], [1.18, .1]], 24, .12, 8), 0x8a90a8, [0, 0, 0], [0, 0, 0], 1, .45); f.put(new THREE.TorusGeometry(.255, .02, 6, 22), 0x2c3c78, [0, .8, 0], [Math.PI / 2, 0, 0]); part("torso"); f.put(ball(.15, 14, 10), 0xe8e4dc, [0, 1.28, .02]); f.put(lathe([[1.28, .22], [1.36, .24], [1.52, .2], [1.62, .08], [1.66, .02]], 18), 0x2c3c78); f.put(box(.24, .2, .02), 0x9fb4e8, [0, 1.24, .17]); part("head");
     f.put(tube(.045, .06, .42, 7), 0x8a90a8, [0, -.16, .1], [-.7, 0, 0]); part("armL", [.22, 1.0, 0]); f.put(tube(.045, .06, .42, 7), 0x8a90a8, [0, -.16, .1], [-.7, 0, 0]); part("armR", [-.22, 1.0, 0]); f.put(new THREE.TorusGeometry(.36, .045, 8, 34), 0xc9a24a, [0, .82, .4]); f.put(tube(.37, .37, .03, 34), 0x6a5a30, [0, .82, .375], [Math.PI / 2, 0, 0]); for (let i = 0; i < 8; i++) f.put(ball(.03, 6, 5), 0xc9a24a, [Math.cos(i * .785) * .43, .82 + Math.sin(i * .785) * .43, .4]); part("glass");
   }
+  if (type === "gloom") {
+    f.put(lathe([[0, .3], [.04, .46], [.5, .38], [.9, .33], [1.5, .23], [1.62, .12]], 34, .16, 9), 0xb9c0d6, [0, 0, 0], [0, 0, 0], 1, .5); for (let i = 0; i < 9; i++) f.put(box(.07, .7 + (i % 3) * .16, .012), i % 2 ? 0x8a93b4 : 0xdfe3f0, [Math.sin(i * .698) * .4, .5, Math.cos(i * .698) * .4], [-.1, i * .698, 0]); part("torso");
+    f.put(ball(.2, 18, 14), 0xe6e8f0, [0, 1.78, 0], [0, 0, 0], [1, 1.15, .95]); strands(f, 20, .19, 2.0, .95, 0x14151f, .06); f.put(ball(.225, 16, 10), 0x14151f, [0, 1.86, -.03], [0, 0, 0], [1, 1, .95]); f.put(lathe([[1.98, .24], [2.05, .22], [2.2, .1], [2.25, .03]], 18), 0x14151f); part("head");
+    for (const [n, e] of [["armL", 1], ["armR", -1]]) { f.put(lathe([[-.95, .2], [-.9, .22], [-.4, .13], [0, .08], [.04, .02]], 16, .06, 5), 0xb9c0d6, [0, 0, 0], [0, 0, 0], [.7, 1, 1.1], .4); part(n, [e * .24, 1.5, 0]); }
+  }
   if (type === "moth") {
     f.put(ball(.075, 10, 8), 0xd8c8a0, [0, .74, 0], [0, 0, 0], [1, 1, 1.9]); f.put(ball(.055, 8, 6), 0xf0e6c8, [0, .76, .15]); for (const e of [-1, 1]) f.put(tube(.006, .008, .16, 4), 0xf0e6c8, [e * .04, .82, .22], [.9, 0, e * -.5]); part("torso"); for (const [n, e] of [["armL", 1], ["armR", -1]]) { const w = new THREE.CircleGeometry(.24, 12); f.put(w, 0xe8d49a, [e * .2, 0, .04], [-Math.PI / 2, 0, 0], [1, .8, 1]); f.put(w, 0xe8d49a, [e * .2, 0, .04], [Math.PI / 2, 0, 0], [1, .8, 1]); f.put(w, 0xb89050, [e * .15, .004, -.15], [-Math.PI / 2, 0, 0], [.6, .6, 1]); f.put(w, 0x7a4a2a, [e * .24, .008, .06], [-Math.PI / 2, 0, 0], [.22, .22, 1]); part(n, [0, .76, 0]); }
   }
@@ -67,7 +72,7 @@ export function makeFolk({ scene, uni, small }) {
   // 기둥 뒤에 가려도 내가 어디 있는지 비쳐 보인다
   const through = new THREE.ShaderMaterial({ depthFunc: THREE.GreaterDepth, depthWrite: false, vertexShader: "void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "void main(){ if (mod(floor(gl_FragCoord.x * .5) + floor(gl_FragCoord.y * .5), 2.) < 1.) discard; gl_FragColor = vec4(.10, .2, .34, 1.); }" });
   function make(type, body, key) {
-    const g = new THREE.Group(), top = new THREE.Group(), mat = lit(uni, { own: true, rough: type === "boss" || type === "snuffer" ? .55 : .8, metal: type === "snuffer" ? .25 : 0, stain: .4, rim: .5 }), u = g.userData, parts = {}; g.add(top); mat.userData.u.rimC.value.set(RIM[type]);
+    const g = new THREE.Group(), top = new THREE.Group(), mat = lit(uni, { own: true, rough: type === "boss" || type === "snuffer" ? .55 : .8, metal: type === "snuffer" ? .25 : 0, stain: .4, rim: .5 }), u = g.userData, parts = {}; if (type === "gloom") { mat.transparent = true; mat.opacity = .6; } g.add(top); mat.userData.u.rimC.value.set(RIM[type]);
     for (const [n, q] of Object.entries(shapeOf(type, body, key))) { const m = new THREE.Mesh(q.geo, mat); m.position.set(...q.at); m.frustumCulled = false; m.renderOrder = 2; top.add(m); parts[n] = m; if (type === "me") { const x = new THREE.Mesh(q.geo, through); x.frustumCulled = false; x.renderOrder = 1; m.add(x); } }
     if (SHINE[type]) { u.eyes = shine(type === "lurker" ? 0xb48cff : 0x7fd8ff); for (const [x, y, z, r] of SHINE[type]) { const m = new THREE.Mesh(eye(r), u.eyes); m.position.set(x, y, z); if (type === "lurker") m.scale.set(1.5, .55, .6); top.add(m); } }
     if (type === "bearer") { const m = new THREE.Mesh(lathe([[0, .13], [.12, .2], [.4, .2], [.52, .13]], 16), fireM); m.position.y = 1.89; parts.cage.add(m); }
@@ -76,6 +81,8 @@ export function makeFolk({ scene, uni, small }) {
     Object.assign(u, { type, key, body, mat, m: mat.userData.u, top, parts, x: 0, z: 0, phase: Math.random() * 6, sway: new THREE.Vector2() }); return g;
   }
   function get(type, body, key = type) { const g = free[key]?.pop() ?? make(type, body, key), u = g.userData; Object.assign(u, { dead: 0, turn: 0, sp: 0, pose: 0, fresh: true, squash: 0 }); u.m.gone.value = u.m.flash.value = u.m.veil.value = u.m.side.value = u.m.slit.value = 0; u.m.lift.value = type === "me" ? .16 : .03; u.half = 0; u.top.position.set(0, 0, 0); u.top.rotation.set(0, 0, 0); u.top.scale.setScalar(1); scene.add(g); live.add(g); return g; }
+  /** 곧 나올 몸을 땅 밑에 세워 한 장면 그려 둔다. 처음 나올 때 멈칫하지 않는다 */
+  const early = [], prime = (list) => { for (const [type, body, n] of list) for (let i = Math.max(0, n - (free[type]?.filter((g) => g.userData.drawn).length ?? 0)); i > 0; i--) { const g = make(type, body, type); g.userData.drawn = true; g.traverse((o) => { o.frustumCulled = false; }); g.position.y = -60; scene.add(g); early.push(g); } }, settle = () => { for (const g of early) { g.removeFromParent(); g.position.y = 0; (free[g.userData.key] ??= []).push(g); } early.length = 0; };
   const give = (g) => { if (!live.delete(g)) return; g.removeFromParent(); (free[g.userData.key] ??= []).push(g); };
 
   // 잔상과 남은 그림자: 먹으로 된 나
@@ -92,6 +99,7 @@ export function makeFolk({ scene, uni, small }) {
     if (type === "husk") { P.head.rotation.z = Math.sin(t * 1.7 + u.phase * .3) * .12; L.rotation.x += -u.pose * 2.3 - leap; R.rotation.x += -u.pose * 2.3 - leap; }
     if (type === "snuffer") { R.rotation.x = -.3 - u.pose * 1.2; P.head.rotation.x = .08 + u.pose * .2; }
     if (type === "bearer") { L.rotation.x = -.9 - u.pose * 1.5; R.rotation.x = -.9 - u.pose * 1.5; P.cage.rotation.z = Math.sin(t * 2.4 + u.phase) * .05; }
+    if (type === "gloom") { T.position.y = .12 + Math.sin(t * 1.5) * .06; L.rotation.set(-.15 - u.pose * 1.2, 0, .25 + Math.sin(t * 1.1) * .08); R.rotation.set(-.15 - u.pose * 1.2, 0, -.25 - Math.sin(t * 1.1 + 1) * .08); P.head.position.y = Math.sin(t * 1.5 - .6) * .04; }
     if (type === "nailer") { R.rotation.x = -u.pose * 2.4 - .2; L.rotation.x = -u.pose * 1.2; }
     if (type === "lurker") { T.position.y = b * .06 * w; T.rotation.x = w * .15 - u.pose * .3; L.rotation.x = a * .5 * w - u.pose * .8; R.rotation.x = -a * .5 * w - u.pose * .8; }
     if (type === "mirror") { L.rotation.x = R.rotation.x = -.35 - u.pose * .5; P.glass.position.y = u.pose * .12; u.glass.value += ((u.pose > .3 ? u.pose : 0) - u.glass.value) * .3; }
@@ -101,10 +109,10 @@ export function makeFolk({ scene, uni, small }) {
     if (type === "boss") { T.rotation.x = w * .05 - u.pose * .1; T.position.y = Math.sin(t * 1.1) * .05 + u.pose * .12; const up = u.pose * 1.9; L.rotation.set(-.12 + a * .1 * w - up, 0, .3 + Math.sin(t * 1.3) * .05 + up * .3); R.rotation.set(-.12 - a * .1 * w - up, 0, -.3 - Math.sin(t * 1.3 + 1) * .05 - up * .3); if (leap) { L.rotation.x = .7; R.rotation.x = .7; } P.head.rotation.y = Math.sin(t * .7) * .25; u.tags.forEach((q, i) => { const r = t * .5 + i * 1.257; q.position.set(Math.cos(r) * 1.75, 2.1 + Math.sin(t * 1.2 + i) * .25, Math.sin(r) * 1.75); q.rotation.set(0, -r + Math.PI / 2, Math.sin(t * 1.6 + i) * .15); }); }
   }
   return {
-    get, give, move, shadow, live, shapeOf, HOT, RIM,
-    /** 그림자가 지나간 방향으로 둘로 갈라져 먹이 된다. (dx, dz)는 베인 방향 */
+    get, give, prime, settle, move, shadow, live, shapeOf, HOT, RIM,
     /** 지금 베면 갈라질 자리를 몸 위에 긋는다. k는 얼마나 깊이 드는가 */
     slit(g, dx, dz, k, high) { const m = g.userData.m; m.slit.value += (k - m.slit.value) * .35; if (m.slit.value < .01) m.slit.value = 0; else if (k) { m.cutN.value.set(-dz * .55, .84, dx * .55).normalize(); m.cutO.value.set(g.position.x, high * g.scale.x, g.position.z); } },
+    /** 그림자가 지나간 방향으로 둘로 갈라져 먹이 된다. (dx, dz)는 베인 방향 */
     die(g, dx = 1, dz = 0, high = .8) {
       const u = g.userData; u.dead = .001; const n = new THREE.Vector3(-dz * .55, .84, dx * .55).normalize(), o = new THREE.Vector3(g.position.x, high * g.scale.x, g.position.z), b = get(u.type, u.body, u.key), w = b.userData; b.position.copy(g.position); b.rotation.copy(g.rotation); b.scale.copy(g.scale); w.fresh = false; w.dead = .001; w.top.position.copy(u.top.position); w.top.rotation.copy(u.top.rotation); for (const k in u.parts) w.parts[k].rotation.copy(u.parts[k].rotation); w.m.rimC.value.copy(u.m.rimC.value); if (u.fire) w.fire.uniforms.on.value = 0;
       [[u, 1], [w, -1]].forEach(([q, side]) => { q.m.slit.value = 0; q.half = side; q.m.side.value = side; q.m.cutN.value.copy(n); q.m.cutO.value.copy(o); q.push = new THREE.Vector3(dx * (side > 0 ? 1.5 : -.25), 0, dz * (side > 0 ? 1.5 : -.25)); q.from = (side > 0 ? g : b).position.clone(); q.cut0 = o; q.m.flash.value = 1; }); return b;

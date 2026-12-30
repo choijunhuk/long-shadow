@@ -13,6 +13,7 @@ export const FOES = {
   mirror: { name: "거울잡이", what: "그림자 하나는 되비칩니다. 둘을 겹치거나, 세 번 쳐서 거울을 깨세요", hp: 48, r: .36, v: 1.4, light: .5, score: 30, body: [[0, .34], [.6, .28], [1.05, .24], [1.2, .12], [1.3, .24], [1.55, .2], [1.66, .05]] },
   moth: { name: "나방", what: "불에 모여 빛을 갉아먹습니다", hp: 9, r: .24, v: 2.5, light: 1.6, score: 4, body: [[0, .02], [.55, .1], [.7, .3], [.78, .3], [.95, .06]] },
   dummy: { name: "허수아비", what: "가만히 서 있습니다", hp: 60, r: .34, v: 0, light: 0, score: 0, body: [[0, .1], [.5, .3], [.95, .24], [1.05, .12], [1.12, .24], [1.42, .22], [1.6, .05]] },
+  gloom: { name: "그슨대", what: "몸은 허깨비입니다. 바닥에서 눈을 뜬 그림자를 베세요", hp: 260, r: .5, v: 1.7, light: .25, score: 200, body: [[0, .46], [.9, .34], [1.5, .24], [1.62, .13], [1.72, .27], [2.05, .25], [2.25, .04]] },
   boss: { name: "밤지기", what: "머리가 불입니다. 제 불로는 저를 벨 수 없습니다", hp: 3800, r: .85, v: 1.35, light: .03, score: 500, body: [[0, .95], [1.1, .78], [1.9, .72], [2.1, .4], [2.5, .3]] },
 };
 
@@ -35,13 +36,14 @@ function walk(s, f, x, y, v, dt) {
 export function think(s, f, dt, say, ls) {
   const p = s.p, D = FOES[f.type]; f.walk = 0;
   if (f.state === "born") { if ((f.t -= dt) <= 0) { f.state = "move"; if (f.type === "bearer") f.lamp = { id: "b" + f.id, type: "held", x: f.x, y: f.y, z: 2.15 * (f.big ? 1.3 : 1), R: 6.6, power: .8 }; if (f.type === "boss") f.lamp = { id: "b" + f.id, type: "head", x: f.x, y: f.y, z: 3.5, R: 12, power: .8 }; } return; }
-  if (f.type === "dummy") return;
+  if (f.type === "dummy") return; if (f.type === "gloom") root(s, f, dt, say, ls);
   if (f.stun > 0) { f.stun -= dt; return; }
   const v = D.v * (1 + (s.level - 1) * .04) * (f.big ? .9 : 1), d = dist(f, p); f.wait -= dt;
   if (f.atk) {
     f.atk.t -= dt; if (f.atk.t > 0) { if (f.atk.kind === "line" || f.atk.kind === "arc") f.face = Math.atan2(f.atk.dy, f.atk.dx); return; }
     const a = f.atk; f.atk = null; f.state = "move"; f.wait = a.rest ?? .9; strike(s, { ...a, foe: f }, say, ls); return;
   }
+  if (f.type === "gloom") return gloom(s, f, dt, say, v);
   if (f.type === "boss") return boss(s, f, dt, say, ls, v, d);
   if (f.type === "husk") { if (d < 1.9 && f.wait <= 0 && turn(s)) lunge(s, f, f.big ? 3.4 : 2.5, f.big ? .6 : .42, .68); else { const [x, y] = f.wait > .2 || !turn(s) ? around(s, f, 2.1) : [p.x, p.y]; walk(s, f, x, y, d < 1.2 ? v * .4 : v, dt); f.face = Math.atan2(p.y - f.y, p.x - f.x); } }
   if (f.type === "moth") { // 불 둘레를 돌다가, 불이 없으면 나에게 온다
@@ -64,7 +66,7 @@ export function think(s, f, dt, say, ls) {
     else if (d < 1.4 && f.wait <= 0) wind(s, f, { kind: "circle", x: f.x, y: f.y, r: 1.35, t: .8 }); else walk(s, f, p.x, p.y, v * .8, dt);
   }
   if (f.type === "bearer" || f.type === "nailer") {
-    const want = f.type === "bearer" ? 3.7 : 5, a = Math.atan2(f.y - p.y, f.x - p.x) + f.spin * .5; let x = p.x + Math.cos(a) * want, y = p.y + Math.sin(a) * want; if (Math.abs(x) > HX - .6 || Math.abs(y) > HY - .6) { f.turn = (f.turn ?? 0) - dt; if (f.turn < 0) { f.spin *= -1; f.turn = 1.4; } x = Math.max(-HX + .6, Math.min(HX - .6, x)); y = Math.max(-HY + .6, Math.min(HY - .6, y)); }
+    const last = s.foes.every((o) => o.type === f.type), want = f.type === "bearer" ? 3.7 : last ? 2.8 : 5, /* 저만 남으면 달아나지 않는다 */ a = Math.atan2(f.y - p.y, f.x - p.x) + f.spin * .5; let x = p.x + Math.cos(a) * want, y = p.y + Math.sin(a) * want; if (Math.abs(x) > HX - .6 || Math.abs(y) > HY - .6) { f.turn = (f.turn ?? 0) - dt; if (f.turn < 0) { f.spin *= -1; f.turn = 1.4; } x = Math.max(-HX + .6, Math.min(HX - .6, x)); y = Math.max(-HY + .6, Math.min(HY - .6, y)); }
     walk(s, f, x, y, v, dt); f.face = Math.atan2(p.y - f.y, p.x - f.x); if (f.wait > 0) return;
     if (f.type === "bearer") { s.shots.push({ kind: "circle", what: "ember", x: p.x + p.vx * .35, y: p.y + p.vy * .35, r: .95, t: 1.3, T: 1.3, fx: f.x, fy: f.y, by: "bearer" }); f.wait = s.depth === 3 ? 5.4 : 3.8; f.cast = .4; say("throw", { x: f.x, y: f.y }); }
     else { const q = shades(s.body, p.x, p.y, ls, s.pillars).sort((a, b) => b.dense - a.dense)[0]; if (!q) { f.wait = .5; return; } const e = q.discs[Math.min(5, q.discs.length - 1)], m = .55; s.shots.push({ kind: "nail", x: p.x + (e[0] - p.x) * m, y: p.y + (e[1] - p.y) * m, r: .4, t: .85, T: .85, fx: f.x, fy: f.y, by: "nailer" }); f.wait = 3.3; f.cast = .4; say("throw", { x: f.x, y: f.y }); }
@@ -74,6 +76,23 @@ export function think(s, f, dt, say, ls) {
     if (f.wait <= 0 && d < 7.5 && turn(s) && shades(f.body, f.x, f.y, ls, s.pillars).length) return wind(s, f, { kind: "shade", t: 1.15, rest: 1.9 });
     walk(s, f, p.x, p.y, v, dt); f.face = Math.atan2(p.y - f.y, p.x - f.x);
   }
+}
+
+/** 그슨대의 그림자에서 눈이 있는 자리. 가장 진한 그림자를 따라간다. 불이 없으면 숨는다 */
+function root(s, f, dt, say, ls) {
+  const q = shades(f.body, f.x, f.y, ls, s.pillars).sort((a, b) => b.dense - a.dense)[0];
+  if (!q) { f.core = null; f.atk = null; f.state = "move"; f.dark = (f.dark ?? 0) + dt; if (f.dark > 1.8) { const l = s.lamps.filter((o) => !o.lit).sort((a, b) => dist(a, f) - dist(b, f))[0]; f.dark = 0; if (l) { l.lit = true; say("light", { x: l.x, y: l.y, id: l.id }); } } return; } // 그림자가 몸이라 불 없이는 저도 못 산다
+  f.dark = 0; const e = q.discs[q.discs.length - 1], n = Math.hypot(e[0] - f.x, e[1] - f.y) || 1, ux = (e[0] - f.x) / n, uy = (e[1] - f.y) / n, far = Math.max(0, Math.min(2.6, n, ux > 0 ? (HX - .5 - f.x) / ux : ux < 0 ? (-HX + .5 - f.x) / ux : 99, uy > 0 ? (HY - .5 - f.y) / uy : uy < 0 ? (-HY + .5 - f.y) / uy : 99)), x = f.x + ux * far, y = f.y + uy * far, k = Math.min(1, dt * 9);
+  if (f.core) { f.core.x += (x - f.core.x) * k; f.core.y += (y - f.core.y) * k; } else f.core = { x, y };
+}
+/** 몸은 지나갈 뿐이고, 때리는 것도 맞는 것도 바닥의 그림자다 */
+function gloom(s, f, dt, say, v) {
+  const p = s.p, c = f.core; if (!c) return walk(s, f, 0, 0, v * .5, dt); const d = dist(c, p);
+  if (f.hp < f.max * .5 && !f.woke) { f.woke = true; f.wait = 1.3; f.douse = 3; say("howl", { x: c.x, y: c.y }); for (const e of [-1, 1]) { const o = foe(s, "husk", Math.max(-HX + 1, Math.min(HX - 1, f.x + e * 2.4)), f.y); slide(s, o, o.r); s.foes.push(o); } return; }
+  if (f.woke && (f.douse -= dt) <= 0 && f.wait <= 0) { const lit = s.lamps.filter((l) => l.lit); f.douse = 9; if (lit.length > 1) { const l = lit[Math.floor(s.rnd() * lit.length)]; return wind(s, f, { kind: "snuff", lamp: l.id, x: l.x, y: l.y, t: 1.2, rest: .8 }); } }
+  if (f.wait <= 0 && d < 1.7) return wind(s, f, { kind: "circle", x: c.x, y: c.y, r: 1.75, t: .85, rest: 1.2 });
+  if (f.wait <= 0 && d < 4.6) return wind(s, f, { kind: "line", stay: true, x: c.x, y: c.y, dx: (p.x - c.x) / d, dy: (p.y - c.y) / d, len: 3.9, w: .42, t: .82, rest: 1.2 });
+  const a = Math.atan2(c.y - p.y, c.x - p.x) + f.spin * .5, w = f.wait > 0 ? 2.4 : 1; walk(s, f, p.x + Math.cos(a) * w - (c.x - f.x), p.y + Math.sin(a) * w - (c.y - f.y), v, dt); f.face = Math.atan2(p.y - f.y, p.x - f.x);
 }
 
 /** 밤지기. 머리의 불이 늘 내 그림자를 반대로 밀어내므로, 다른 불로 베어야 한다 */
@@ -111,5 +130,5 @@ export function strike(s, a, say, ls) {
   if (a.kind === "breath") { for (const l of s.lamps) if (l.lit) { l.lit = false; say("dark", { x: l.x, y: l.y, id: l.id, foe: true }); } return; }
   if (a.kind === "nail" && !hits(s, a, p.x, p.y, ls)) { if (shades(s.body, p.x, p.y, ls, s.pillars).some((q) => covers(q, a.x, a.y, .05, s.pillars)) && p.safe <= 0) { p.pin = 2.4; p.nail = { x: a.x, y: a.y }; say("pin", { x: a.x, y: a.y }); } return; }
   if (hits(s, a, p.x, p.y, ls)) wounded(s, f?.type ?? a.by, say);
-  if (a.kind === "line" && f && !a.beam) { f.x += a.dx * a.len * .85; f.y += a.dy * a.len * .85; slide(s, f, f.r); f.leap = .2; }
+  if (a.kind === "line" && f && !a.beam && !a.stay) { f.x += a.dx * a.len * .85; f.y += a.dy * a.len * .85; slide(s, f, f.r); f.leap = .2; }
 }

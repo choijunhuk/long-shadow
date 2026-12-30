@@ -123,13 +123,24 @@ test("부싯돌은 불이 없어도 코앞의 적 쪽으로 짧은 그림자를 
   assert.ok(damage(run(s, .4, cut)) > 10); run(s, 3); assert.equal(R.mine(s).length, 0); assert.ok(!run(s, .1, fire).some((l) => l.t === "flint")); run(s, 6.5); assert.ok(run(s, .1, fire).some((l) => l.t === "flint"));
   const n = scene({ me: [0, -.6] }); assert.ok(!run(n, .3, fire).some((l) => l.t === "flint")); assert.equal(n.lamps[0].lit, false); for (const r of [["kick", "fly", "lune", "night"]]) { const m = scene({ relics: r, lamps: [["stone", 0, -2, 1], ["low", 3, 0, 1], ["low", -3, 0, 1], ["low", 0, 3, 1]] }); m.flint = { x: 1, y: 1, t: 2 }; m.foes = []; assert.ok(R.lights(m).length <= 6); }
 });
-test("규칙을 비트는 손질: 밤그림자, 어긋 베기, 갈아타기, 부싯깃", () => {
+test("규칙을 비트는 손질: 밤그림자, 어긋 베기, 그림자 타기, 부싯깃", () => {
   const n = scene({ relics: ["night"], lamps: [["stone", 0, -2, 0]] }), [q] = R.mine(n); assert.ok(q.dense > .7 && Math.hypot(...q.discs.at(-1)) > 3); n.lamps[0].lit = true; assert.equal(R.mine(n)[0].light.type, "stone");
   const two = [["stone", -1.2, -2, 1], ["stone", 1.2, -2, 1]], x = scene({ relics: ["cross"], lamps: two, foes: [["totem", 0, .9], ["totem", 1.9, 2.2]] }); const log = run(x, .4, cut); assert.equal(log.filter((l) => l.t === "cross").length, 1); assert.ok(x.foes[1].hp < x.foes[1].max);
   const w = scene({ relics: ["swap"] }), end = R.mine(w)[0].discs.at(-1); run(w, .05, { x: 1, y: 0, dash: true }); assert.ok(Math.hypot(w.p.x - end[0], w.p.y - end[1]) < 1.2); for (let i = 0; i < 40; i++) { const v = scene({ relics: ["swap"], me: [Math.cos(i) * 8, Math.sin(i * 2) * 5], pillars: [{ x: 2, y: 2, r: .45 }] }); run(v, .3, { x: 0, y: 1, dash: true }); assert.ok(Math.abs(v.p.x) <= R.HX && Math.abs(v.p.y) <= R.HY); }
   const d = scene({ relics: ["tinder"], lamps: [] }); run(d, .05, { x: 0, y: 0, lamp: true }); run(d, 4.6); assert.equal(d.flintWait, 0);
 });
 
+test("먹이 줄줄이 터져도 한 번 이어지는 동안 같은 적은 한 번만 터진다", () => {
+  for (const relics of [["ink"], ["ink", "spread"]]) { const s = scene({ relics, foes: Array.from({ length: 8 }, (_, i) => ["totem", (i % 4) * .9 - 1.4, i < 4 ? 1 : 2, { ink: 3 }]) }), log = []; for (const f of s.foes) f.hp = f.max = 1e9; R.blot(s, s.foes[0], 1, (k, m) => log.push({ t: k, ...m })); const n = log.filter((l) => l.t === "burst").length; assert.ok(n > 1 && n <= 8, String(n)); }
+  const s = scene({ relics: ["ink", "spread"], foes: [["husk", 0, 1, { ink: 3 }], ["husk", .8, 1, { ink: 3 }]] }), log = []; for (const f of s.foes) f.hp = f.max = 400; R.blot(s, s.foes[0], 1, (k, m) => log.push({ t: k, ...m })); assert.equal(log.filter((l) => l.t === "burst").length, 2); assert.ok(s.foes.every((f) => f.hp > 250));
+});
+test("그슨대는 몸이 아니라 눈을 뜬 그림자를 베어야 다친다. 불이 없으면 숨었다가 스스로 등을 켠다", () => {
+  const make = (x, y, more = {}) => { const s = scene({ me: [x, y], foes: [["gloom", 0, 1, { stun: 99 }]], ...more }); run(s, 1); return s; }, s = make(-4, 4), c = s.foes[0].core; assert.ok(c && Math.abs(c.x) < .05 && c.y > 2.5);
+  const over = R.mine(Object.assign(make(0, 0), {})), d = make(0, 0); assert.equal(R.touching(d, d.foes[0], over).length, 1); assert.ok(damage(run(d, .4, cut)) > 0);
+  const side = make(-4, 4, { lamps: [["stone", 0, -2, 1], ["stone", -6, 5.3, 1]] }); side.foes[0].x = -2.6; side.foes[0].y = 2.9; run(side, 1); const e = side.foes[0]; assert.ok(Math.hypot(e.core.x - e.x, e.core.y - e.y) > 1.5); // 몸과 눈은 떨어져 있다
+  const n = scene({ lamps: [["stone", 0, -2, 0]], foes: [["gloom", 0, 1, { stun: 0 }]] }); run(n, .5); assert.equal(n.foes[0].core, null); assert.equal(R.touching(n, n.foes[0], R.mine(n)).length, 0); assert.ok(run(n, 2).some((l) => l.t === "light")); assert.ok(n.foes[0].core);
+  for (let i = 0; i < 60; i++) { const q = make(0, 0); q.foes[0].x = Math.cos(i) * 8.4; q.foes[0].y = Math.sin(i * 3) * 5; run(q, .6); const m = R.mark(q.foes[0]); assert.ok(Math.abs(m.x) <= R.HX && Math.abs(m.y) <= R.HY); }
+});
 // ---------- 한 판 ----------
 test("같은 씨앗은 같은 판이다", () => { const a = play(42, SKILL["보통"]), b = play(42, SKILL["보통"]); assert.deepEqual([a.t, a.hp, a.kills, a.relics], [b.t, b.hp, b.kills, b.relics]); });
 test("언제나 자리가 숫자이고 판 안이다. 방의 불은 많아야 셋이다", () => { for (let seed = 1; seed < 80; seed++) { const rnd = R.random(seed); for (let d = 1; d <= 9; d++) for (const l of [1, 5]) assert.ok(plan(d, l, rnd).lamps.length <= 3 && plan(d, l, rnd).waves.every((w) => w.length)); } for (let seed = 1; seed < 6; seed++) { const s = R.create(seed), go = pilot(SKILL["보통"], R.random(seed)); while (!s.over && s.t < 400) { if (s.phase !== "fight") { onward(s, seed % 2); continue; } R.tick(s, go(s, 1 / 30), 1 / 30); for (const o of [s.p, ...s.foes, ...s.lamps]) assert.ok(Math.abs(o.x) <= R.HX + .01 && Math.abs(o.y) <= R.HY + .01); } } });

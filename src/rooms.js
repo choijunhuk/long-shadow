@@ -36,15 +36,18 @@ export const GIFT = { four: "손질 넷 중에서 고릅니다", sip: "체력을
 /** 문이 갈라지는 방: 셋째, 다섯째, 여섯째, 일곱째 앞 */
 export const forks = (depth) => [3, 5, 6, 7].includes(depth);
 
+/** 한 물결의 무게. 물결을 늘린 만큼 하나하나는 가볍다 */
+const LOAD = .88;
 export function plan(depth, level, rnd, trait = "calm") {
   if (depth >= ROOMS) return { ...THRONE, waves: [["boss"]] };
   // 앞의 네 방은 배우기 좋은 차례로, 뒤의 네 방은 섞어서 나온다
   const layout = LAYOUTS[depth <= 4 ? depth - 1 : 4 + Math.floor(rnd() * 4)], pool = Object.entries(DEBUT).filter(([d]) => d <= depth).map(([, t]) => t);
-  const waves = [], n = depth === 1 ? 2 : depth <= 4 ? 3 : 4;
+  const waves = [], n = depth === 1 ? 3 : depth <= 4 ? 4 : 5;
   for (let w = 0; w < n; w++) {
-    let left = (.8 + depth * 1.24 + (level - 1) * .5 + w * .55 + (depth > 6 ? .7 : 0)) * (trait === "crowd" ? 1.4 : 1); const list = [];
+    if (depth === 4 && w === n - 1) { waves.push(["gloom"]); continue; }
+    let left = LOAD * (.8 + depth * 1.24 + (level - 1) * .4 + w * .55 + (depth > 6 ? .7 : 0)) * (trait === "crowd" ? 1.4 : 1); const list = [];
     if (w === (depth === 1 ? 0 : 1) && DEBUT[depth]) { list.push(DEBUT[depth]); left -= COST[DEBUT[depth]]; }
-    if (w === n - 1 && isElite(depth)) { list.push(depth === 4 ? "BIGhusk" : "BIGtotem"); left -= 3; }
+    if (w === n - 1 && isElite(depth)) { list.push("BIGtotem"); left -= 3; }
     while (left > .6 && list.length < (trait === "crowd" ? 11 : 8)) {
       const can = pool.filter((t) => COST[t] <= left + .5 && !((t === "bearer" || t === "mirror") && list.includes(t)) && !(t === "totem" && list.filter((q) => q.endsWith("totem")).length > 0)); if (!can.length) break;
       const t = rnd() < .42 ? "husk" : can[Math.floor(rnd() * can.length)]; if (!can.includes(t)) break; list.push(t); left -= COST[t];

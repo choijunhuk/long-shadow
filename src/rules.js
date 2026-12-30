@@ -12,6 +12,8 @@ export function random(seed) { // 같은 씨앗이면 같은 판
 }
 export const POWER = 40, SPEED = 4.7, DASH = { t: .17, v: 15.5, safe: .27, wait: .85 }, CUT = { wind: .06, live: .15, wait: .46 }, PARRY = .36, LAMP_REACH = 1.45, FLINT = { z: 2.9, R: 5, power: .8, far: 1.25, live: 3, wait: 9 };
 export const has = (s, r) => s.relics.includes(r);
+/** 베어야 할 자리. 그슨대는 몸이 아니라 바닥의 그림자다 */
+export const mark = (f) => f.core ?? f;
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 // ---------- 판과 방 ----------
@@ -27,7 +29,7 @@ function enter(s) {
 }
 const lamp = (s, type, x, y, lit) => ({ id: s.id++, type, x, y, lit, vx: 0, vy: 0, ...LAMPS[type], ...(has(s, "oil") ? { R: LAMPS[type].R * 1.22 } : {}) });
 export function foe(s, type, x, y) {
-  const big = type.startsWith("BIG"), t = big ? type.slice(3) : type, d = FOES[t], k = (1 + (s.level - 1) * .15 + (t === "boss" ? 0 : (s.depth - 1) * .3)) * (s.trait === "crowd" ? .68 : 1) * (t === "moth" ? .6 : 1), size = big ? 1.4 : 1, hp = Math.round(d.hp * k * (big ? 2.6 : 1));
+  const big = type.startsWith("BIG"), t = big ? type.slice(3) : type, d = FOES[t], k = (1 + (s.level - 1) * .1 + (t === "boss" ? 0 : (s.depth - 1) * .3)) * (s.trait === "crowd" ? .68 : 1) * (t === "moth" ? .6 : 1), size = big ? 1.4 : 1, hp = Math.round(d.hp * k * (big ? 2.6 : 1));
   return { id: s.id++, type: t, big, x, y, hp, max: hp, r: d.r * size, body: d.body.map(([z, r]) => [z * size, r * size]), state: "born", t: .9, atk: null, wait: .6 + s.rnd() * 1.4, ink: 0, stun: 0, vx: 0, vy: 0, face: 0, spin: s.rnd() < .5 ? 1 : -1, seen: 1 };
 }
 
@@ -36,7 +38,7 @@ export function lights(s) {
   const out = s.lamps.filter((l) => l.lit).map((l) => { const n = s.foes.filter((f) => f.type === "moth" && f.state !== "born" && dist(f, l) < 2.8).length, power = l.power * Math.max(.5, 1 - n * .08) * (l.fresh > 0 ? 1.7 : 1), sway = s.trait === "sway"; return n || l.fresh > 0 || sway ? { ...l, power, ...(sway ? { x: l.x + Math.sin(s.t * 1.7 + l.id) * .95, y: l.y + Math.cos(s.t * 1.1 + l.id * 2) * .4 } : {}) } : l; }); for (const f of s.foes) if (f.lamp && f.state !== "born") out.push(f.lamp);
   if (has(s, "fly")) { const b = has(s, "orbit"), a = s.t * 1.5; out.push({ id: "fly", type: "fly", x: s.p.x + Math.cos(a) * 1.7, y: s.p.y + Math.sin(a) * 1.7, z: 2.3, R: b ? 6.5 : 5, power: b ? .75 : .5 }); }
   if (s.flint && out.length < 6) out.push({ id: "flint", type: "flint", x: s.flint.x, y: s.flint.y, z: FLINT.z, R: FLINT.R, power: FLINT.power * Math.min(1, s.flint.t * 3) });
-  if (has(s, "night") && !s.lamps.some((l) => l.lit)) { if (out.length < 6) out.push({ id: "moon", type: "moon", x: -34, y: -24, z: 20, R: 400, power: 400 }); }
+  if (has(s, "night") && !s.lamps.some((l) => l.lit)) { if (out.length < 6) out.push({ id: "moon", type: "moon", x: -34, y: -24, z: 20, R: 400, power: 190 }); }
   else if (has(s, "lune") && out.filter((l) => l.id !== "fly").length < 2) out.push({ id: "moon", type: "moon", x: -17, y: -30, z: 34, R: 400, power: 80 }); // 아주 멀고 높은 불 하나로 달을 셈한다
   return out;
 }
@@ -47,11 +49,11 @@ export function mine(s, ls = lights(s)) {
 /** 이 그림자들로 베면 그 적이 얼마나 다치는가. 화면의 예고와 봇도 이 값을 쓴다 */
 export function wound(s, f, all, list = all) {
   const near = has(s, "close") && s.lamps.some((l) => l.lit && dist(l, s.p) < 2.3) ? 1.5 : 1, many = has(s, "many") ? 1 + .2 * Math.max(0, all.length - 1) : 1, head = HATS[s.hat].head; let sum = 0, tip = false;
-  for (const q of list) { const end = has(s, "tip") && depthOf(q.discs, f.x, f.y, head + 1) <= f.r; tip ||= depthOf(q.discs, f.x, f.y, head + 1) <= f.r; sum += q.dense * (end ? 1.7 : 1); }
+  const o = mark(f); for (const q of list) { const end = has(s, "tip") && depthOf(q.discs, o.x, o.y, head + 1) <= f.r; tip ||= depthOf(q.discs, o.x, o.y, head + 1) <= f.r; sum += q.dense * (end ? 1.7 : 1); }
   let k = POWER * near * many; if (has(s, "dark")) k *= 1.25; if (list.length > 1 && has(s, "twice")) k *= 1.6; if (s.p.fresh > 0 && has(s, "slide")) k *= 1.9; if (s.p.back > 0) k *= 2; if (has(s, "breath") && s.p.calm) k *= 1.8; if (has(s, "soak")) k *= 1 + f.ink * .1;
   return { n: sum * k, tip };
 }
-export const touching = (s, f, all) => all.filter((q) => covers(q, f.x, f.y, f.r, s.pillars));
+export const touching = (s, f, all) => f.type === "gloom" && !f.core ? [] : all.filter((q) => covers(q, mark(f).x, mark(f).y, f.r, s.pillars));
 
 // ---------- 한 순간 ----------
 const slide = (s, o, r, lampsToo = true) => { // 벽과 기둥과 불에 막힌다
@@ -73,7 +75,7 @@ export function tick(s, inp, dt) {
     p.buf.dash = 0; if (p.pin > 0) say("stuck"); else {
       if (p.ready === full) p.wait = DASH.wait; p.ready--; p.dash = DASH.t; p.dx = p.fx; p.dy = p.fy; p.safe = Math.max(p.safe, DASH.safe); p.fresh = .7; p.brushed = []; say("dash", { x: p.x, y: p.y });
       if (has(s, "after")) { const two = has(s, "parade"); s.ghosts.push({ id: s.id++, x: p.x, y: p.y, t: two ? 4.5 : 2.6 }); if (s.ghosts.length > (two ? 2 : 1)) s.ghosts.shift(); }
-      if (has(s, "swap")) { const q = mine(s).filter((q) => !q.from).sort((a, b) => b.dense - a.dense)[0]; if (q) { const [ex, ey] = q.discs[q.discs.length - 1], d = Math.hypot(ex - p.x, ey - p.y) || 1, m = Math.min(1, 5 / d), x0 = p.x, y0 = p.y; p.x += (ex - p.x) * m; p.y += (ey - p.y) * m; slide(s, p, p.r); p.dash = .05; p.dx = p.dy = 0; say("swap", { x: x0, y: y0, x2: p.x, y2: p.y }); } }
+      if (has(s, "swap")) { const q = mine(s).filter((q) => !q.from).sort((a, b) => b.dense - a.dense)[0]; if (q) { const [ex, ey] = q.discs[q.discs.length - 1], d = Math.hypot(ex - p.x, ey - p.y) || 1, m = Math.min(1, 5 / d), x0 = p.x, y0 = p.y; p.x += (ex - p.x) * m; p.y += (ey - p.y) * m; slide(s, p, p.r); p.dash = .05; p.dx = p.dy = 0; p.safe = Math.max(p.safe, .5); for (const f of [...s.foes]) if (f.state !== "born" && f.hp > 0 && ridden(mark(f), x0, y0, p.x, p.y) < f.r + .55) { if (f.type !== "boss" && f.type !== "gloom") { f.stun = Math.max(f.stun, .9); f.atk = null; f.state = "move"; } hurt(s, f, 34, say, { why: "cut" }); } say("swap", { x: x0, y: y0, x2: p.x, y2: p.y }); } }
     }
   }
   if (p.dash > 0) { p.dash -= dt; p.x += p.dx * DASH.v * dt; p.y += p.dy * DASH.v * dt; p.vx = p.dx * DASH.v; p.vy = p.dy * DASH.v; if (has(s, "trail")) for (const f of s.foes) if (dist(f, p) < f.r + .7 && !p.brushed.includes(f.id)) { p.brushed.push(f.id); blot(s, f, 2, say); } }
@@ -81,8 +83,8 @@ export function tick(s, inp, dt) {
   p.still = n > .1 || p.dash > 0 ? 0 : p.still + dt; if (!p.cut) p.calm = p.still > .45; slide(s, p, p.r); p.pin = Math.max(0, p.pin - dt); for (const g of s.ghosts) g.t -= dt; for (const g of [...s.ghosts]) if (g.t <= 0 && !p.cut) gone(s, g, say);
 
   // 2. 불
-  s.flintWait = Math.max(0, s.flintWait - dt * (has(s, "tinder") ? 2 : 1)); if (s.flint && (s.flint.t -= dt) <= 0) s.flint = null;
-  if (p.buf.lamp > 0) { const l = nearLamp(s); if (!l && s.flintWait <= 0 && !s.lamps.some((q) => dist(q, p) - q.r < LAMP_REACH + .8)) strikeFlint(s, say); if (l) { p.buf.lamp = 0; if (l.type === "low" && l.lit) push(s, l, say); else flip(s, l, say); } }
+  s.flintWait = Math.max(0, s.flintWait - dt * (has(s, "tinder") ? 2.25 : 1)); if (s.flint && (s.flint.t -= dt) <= 0) s.flint = null;
+  if (p.buf.lamp > 0) { const l = nearLamp(s); if (!l && s.flintWait <= 0 && !s.lamps.some((q) => dist(q, p) - q.r < LAMP_REACH + .8)) strikeFlint(s, say); if (l) { p.buf.lamp = 0; if (touch(s, l) === "차기") push(s, l, say); else flip(s, l, say); } }
   for (const l of s.lamps) if (l.fresh > 0) l.fresh -= dt;
   if (s.trait === "wind" && s.foes.length && (s.gust -= dt) <= 0) { const lit = s.lamps.filter((l) => l.lit); s.gust = 8.5; if (lit.length) { const l = lit[Math.floor(s.rnd() * lit.length)]; l.lit = false; say("gust"); say("dark", { x: l.x, y: l.y, id: l.id, foe: true }); } }
   for (const l of s.lamps) if (l.vx || l.vy) {
@@ -101,9 +103,9 @@ export function tick(s, inp, dt) {
         if (f.state === "born" || f.hp <= 0) continue; const on = touching(s, f, all), key = (q) => q.from + ":" + q.light.id, seen = c.hit[f.id] ??= new Set(), fresh = on.filter((q) => !seen.has(key(q))); if (!fresh.length) continue;
         const w = wound(s, f, all, on), part = fresh.reduce((a, q) => a + q.dense, 0) / on.reduce((a, q) => a + q.dense, 0); fresh.forEach((q) => seen.add(key(q))); const guard = f.type === "mirror" && !f.broke && on.length < 2;
         const stop = f.atk && f.atk.t <= PARRY && f.atk.t > 0 && f.atk.kind !== "glare" && !c.got.has("p" + f.id); let n2 = w.n * part;
-        if (stop) { c.got.add("p" + f.id); n2 *= 1.6; s.parries++; f.atk = null; f.state = "move"; f.wait = 1.2; if (f.type !== "boss") f.stun = 1.1; p.ready = full; p.back = has(s, "back") ? 1.6 : 0; if (has(s, "slow")) s.hush = 1.6; say("parry", { x: f.x, y: f.y, id: f.id }); }
+        if (stop) { c.got.add("p" + f.id); n2 *= 1.6; s.parries++; f.atk = null; f.state = "move"; f.wait = 1.2; if (f.type !== "boss") f.stun = 1.1; p.ready = full; p.back = has(s, "back") ? 1.6 : 0; if (has(s, "slow")) s.hush = 1.6; say("parry", { x: mark(f).x, y: mark(f).y, id: f.id }); }
         if (guard && !stop) { n2 *= .3; if (!c.got.has(f.id)) { f.crack = (f.crack ?? 0) + 1; if (f.crack < 3) say("glint", { x: f.x, y: f.y, id: f.id, n: f.crack }); else { f.broke = true; f.atk = null; f.state = "move"; f.stun = 1.4; f.wait = 3; say("crack", { x: f.x, y: f.y, id: f.id }); } } } c.got.add(f.id); const far = fresh[0].light, d = dist(f, far) || 1; const w2 = (has(s, "pull") ? -3.4 : 2.2) * FOES[f.type].light, o = has(s, "pull") ? p : far, e = has(s, "pull") ? dist(f, p) || 1 : d; if (!has(s, "pull") || e > 1.6) { f.vx += (f.x - o.x) / e * w2; f.vy += (f.y - o.y) / e * w2; }
-        hurt(s, f, n2, say, { why: "cut", tip: w.tip, n: on.length }); if (has(s, "cross") && on.length > 1 && !c.got.has("x" + f.id)) { c.got.add("x" + f.id); say("cross", { x: f.x, y: f.y, R: 1.9 }); for (const o of [...s.foes]) if (o !== f && o.hp > 0 && o.state !== "born" && dist(o, f) < 1.9 + o.r) hurt(s, o, 20, say, { why: "ink" }); } if (f.hp > 0 && has(s, "ink")) blot(s, f, 1, say); if (w.tip && has(s, "needle")) c.again = true; if (f.hp <= 0) c.dead++;
+        hurt(s, f, n2, say, { why: "cut", tip: w.tip, n: on.length }); if (has(s, "cross") && on.length > 1 && !c.got.has("x" + f.id)) { c.got.add("x" + f.id); say("cross", { x: f.x, y: f.y, R: 1.9 }); for (const o of [...s.foes]) if (o !== f && o.hp > 0 && o.state !== "born" && dist(o, f) < 1.9 + o.r) hurt(s, o, 16, say, { why: "ink" }); } if (f.hp > 0 && has(s, "ink")) blot(s, f, 1, say); if (w.tip && has(s, "needle")) c.again = true; if (f.hp <= 0) c.dead++;
       }
       if (c.dead >= 3 && has(s, "moon") && !s.sip && s.hp < s.max) { s.sip = true; s.hp++; say("heal"); }
     }
@@ -164,7 +166,13 @@ export function flintSpot(s) {
   const p = s.p, f = s.foes.filter((q) => q.state !== "born" && dist(q, p) < 5).sort((a, b) => dist(a, p) - dist(b, p))[0], a = f ? Math.atan2(p.y - f.y, p.x - f.x) : Math.atan2(-p.fy, -p.fx); let spot = null;
   for (const e of [0, .5, -.5, 1, -1, 1.6, -1.6]) { const x = p.x + Math.cos(a + e) * FLINT.far, y = p.y + Math.sin(a + e) * FLINT.far; spot ??= { x, y }; if (!blocked({ x, y }, p.x, p.y, s.pillars)) return { x, y }; } return spot;
 }
-function strikeFlint(s, say) { s.p.buf.lamp = 0; const q = flintSpot(s); s.flint = { ...q, t: FLINT.live }; s.flintWait = FLINT.wait; say("flint", q); }
+function strikeFlint(s, say) { s.p.buf.lamp = 0; const q = flintSpot(s); s.flint = { ...q, t: FLINT.live }; s.flintWait = FLINT.wait; say("flint", q); if (has(s, "tinder")) jostle(s, 2.6, 1.2, 20, say); }
+/** 두 점을 잇는 길에서 얼마나 떨어졌는가 */
+export const ridden = (o, x0, y0, x1, y1) => { const dx = x1 - x0, dy = y1 - y0, k = Math.max(0, Math.min(1, ((o.x - x0) * dx + (o.y - y0) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x0 + dx * k - o.x, y0 + dy * k - o.y); };
+/** 내 둘레의 적을 밀치고 멈칫하게 한다 */
+function jostle(s, r, stun, n, say) { const p = s.p; for (const f of [...s.foes]) { const d = dist(mark(f), p); if (f.state === "born" || f.hp <= 0 || d > r + f.r) continue; const heavy = f.type === "boss" || f.type === "gloom"; if (!heavy) { f.stun = Math.max(f.stun, stun); f.atk = null; f.state = "move"; } const e = dist(f, p) || 1, k = 6 * FOES[f.type].light; f.vx += (f.x - p.x) / e * k; f.vy += (f.y - p.y) / e * k; hurt(s, f, n, say, { why: "spark" }); } }
+/** 그 불에 손을 대면 일어날 일 */
+export const touch = (s, l) => !l.lit ? "켜기" : l.type === "low" && (!has(s, "night") || has(s, "kick")) ? "차기" : "끄기";
 export function flip(s, l, say) {
   l.lit = !l.lit; if (l.lit && has(s, "wick")) l.fresh = 5; say(l.lit ? "light" : "dark", { x: l.x, y: l.y, id: l.id });
   const lit = s.foes.filter((f) => f.state !== "born" && glow(l, f.x, f.y) > .02 && !blocked(l, f.x, f.y, s.pillars));
@@ -173,16 +181,20 @@ export function flip(s, l, say) {
 }
 function push(s, l, say) { const d = dist(l, s.p) || 1; l.vx = (l.x - s.p.x) / d * 8; l.vy = (l.y - s.p.y) / d * 8; l.hit = []; say("kick", { x: l.x, y: l.y, id: l.id }); }
 export function hurt(s, f, n, say, more = {}) {
-  if (f.hp <= 0) return; n = Math.max(1, Math.round(n * (f.guard ?? 1))); f.hp -= n; f.flash = 1; say("hit", { id: f.id, x: f.x, y: f.y, amount: n, ...more }); if (f.hp > 0) return;
-  s.kills++; s.score += FOES[f.type].score * (f.big ? 3 : 1); say("die", { id: f.id, x: f.x, y: f.y, type: f.type, big: f.big });
+  if (f.hp <= 0 || f.type === "gloom" && (more.why === "kick" || more.why === "spark")) return; const at = mark(f); n = Math.max(1, Math.round(n * (f.guard ?? 1))); f.hp -= n; f.flash = 1; say("hit", { id: f.id, x: at.x, y: at.y, amount: n, ...more }); if (f.hp > 0) return;
+  s.kills++; s.score += FOES[f.type].score * (f.big ? 3 : 1); say("die", { id: f.id, x: at.x, y: at.y, type: f.type, big: f.big });
   if (f.lamp && f.type === "bearer" && s.lamps.length < 4) { const l = lamp(s, "low", f.x, f.y, true); slide(s, l, l.r); s.lamps.push(l); say("drop", { x: l.x, y: l.y }); } // 들고 있던 등이 바닥에 남는다
   if (f.type === "boss") for (const o of s.foes) if (o !== f && o.hp > 0) { o.hp = 0; say("die", { id: o.id, x: o.x, y: o.y, type: o.type }); }
 }
-export function blot(s, f, n, say) { if (f.hp <= 0) return; f.ink += n; say("blot", { id: f.id, x: f.x, y: f.y, n: f.ink }); if (f.ink >= 4) burst(s, f, say); }
-/** 먹이 터진다. 옆으로 옮겨 묻어 줄줄이 터질 수 있다 */
+export function blot(s, f, n, say) { if (f.hp <= 0) return; f.ink += n; say("blot", { id: f.id, x: mark(f).x, y: mark(f).y, n: f.ink }); if (f.ink >= 4) burst(s, f, say); }
+/** 먹이 터진다. 옆으로 옮겨 묻어 줄줄이 터지지만, 한 번 이어지는 동안 같은 적은 한 번만 터진다 */
 export function burst(s, f, say) {
-  const k = f.ink; if (!k) return; f.ink = 0; const wide = has(s, "spread"), R = wide ? 2.7 : 1.9; say("burst", { x: f.x, y: f.y, R }); const near = s.foes.filter((o) => o !== f && o.hp > 0 && o.state !== "born" && dist(o, f) < R + o.r);
-  hurt(s, f, 12 + k * 8, say, { why: "ink" }); for (const o of near) { hurt(s, o, 8 + k * 5, say, { why: "ink" }); if (o.hp > 0) blot(s, o, wide ? 2 : 1, say); }
+  const wide = has(s, "spread"), R = wide ? 2.7 : 1.9, done = new Set(), line = [f];
+  while (line.length) {
+    const q = line.shift(), k = q.ink, o1 = mark(q); if (!k || q.hp <= 0 || done.has(q)) continue; done.add(q); q.ink = 0; say("burst", { x: o1.x, y: o1.y, R }); const near = s.foes.filter((o) => o !== q && o.hp > 0 && o.state !== "born" && dist(mark(o), o1) < R + o.r);
+    hurt(s, q, 12 + k * 8, say, { why: "ink" });
+    for (const o of near) { hurt(s, o, 8 + k * 5, say, { why: "ink" }); if (o.hp <= 0 || done.has(o)) continue; o.ink += wide ? 2 : 1; say("blot", { id: o.id, x: mark(o).x, y: mark(o).y, n: o.ink }); if (o.ink >= 4) line.push(o); }
+  }
 }
 /** 내가 맞는다. 피하는 동안이면 스쳐 지나간다 */
 export function wounded(s, by, say) {
